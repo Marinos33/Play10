@@ -5,14 +5,9 @@
 # Private file holding the bot's token, among other sensitive data.
 .env
 
-<<<<<<< Updated upstream
-=======
-# Docker
-# Private file holding the bot's token, among other sensitive data.
-.env
 cookies.json
+cookies.txt
 
->>>>>>> Stashed changes
 ### Node ###
 # Logs
 logs

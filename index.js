@@ -12,7 +12,14 @@ app.listen(port, () =>
 // ================= START BOT CODE ===================
 const fs = require('node:fs');
 const path = require('node:path');
-const { Client, GatewayIntentBits, Events, Collection } = require('discord.js');
+const {
+  Client,
+  GatewayIntentBits,
+  Events,
+  Collection,
+  MessageFlags,
+} = require('discord.js');
+const { execFileSync } = require('node:child_process');
 const { PlayerFactory } = require('./resources/playerFactory');
 const { getVoiceConnection } = require('@discordjs/voice');
 const {
@@ -20,7 +27,7 @@ const {
   writeErrorToLogFile,
 } = require('./commands/utils/logger');
 
-require('dotenv').config(); //get the env variables
+require('dotenv').config({ quiet: true }); //get the env variables
 
 const clientOptions = {
   intents: [
@@ -57,50 +64,59 @@ for (const folder of commandFolders) {
   }
 }
 
-client.on(Events.ClientReady, () => {
-  if (client.user) {
-    console.log(`Logged in as ${client.user.tag}!`);
+//check that yt-dlp is installed, the bot cannot play anything without it
+try {
+  const version = execFileSync(process.env.YTDLP_PATH || 'yt-dlp', ['--version'])
+    .toString()
+    .trim();
+  console.log(`Using yt-dlp ${version}`);
+} catch {
+  const msg =
+    'yt-dlp was not found. Install it (https://github.com/yt-dlp/yt-dlp#installation) or set YTDLP_PATH.';
+  console.error(msg);
+  writeErrorToLogFile(msg);
+  process.exit(1);
+}
 
-    //check if cookies.josn file exists, if not warn the user
-    if (!fs.existsSync('cookies.json')) {
-      console.error(
-        `The cookies.json file is missing. Please create the file and add the YouTube cookies to it.`,
-      );
-      writeErrorToLogFile(
-        `The cookies.json file is missing. Please create the file and add the YouTube cookies to it.`,
-      );
-      //stop the bot
-      client.destroy();
-      process.exit(0);
-    }
-  } else {
-    console.log(`Logged in, but user is not available.`);
-  }
+if (!fs.existsSync(path.join(__dirname, 'cookies.txt'))) {
+  console.warn(
+    'No cookies.txt file found. It is optional, but YouTube may block some videos without it.',
+  );
+}
+
+client.once(Events.ClientReady, (readyClient) => {
+  console.log(`Logged in as ${readyClient.user.tag}!`);
 });
+
+function leaveGuild(guildId) {
+  const playerInstance = PlayerFactory.getPlayer(guildId);
+  playerInstance.stop();
+  PlayerFactory.removePlayer(guildId);
+
+  const connectionVoice = getVoiceConnection(guildId);
+  if (connectionVoice) {
+    connectionVoice.destroy();
+  }
+}
 
 //on bot leaving, kick or banned stop the music
 client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
-  //if got kick, banned or leave
-  if (newState.member?.user.bot && newState.channelId === null) {
-    const guildId = newState.guild.id;
-    const playerInstance = PlayerFactory.getPlayer(guildId);
-    if (playerInstance) {
-      playerInstance.stop();
-      PlayerFactory.removePlayer(guildId);
-    }
+  const guildId = oldState.guild.id;
 
-    const connectionVoice = getVoiceConnection(oldState.guild.id);
-    if (connectionVoice) {
-      connectionVoice.destroy();
-    }
+  //if the bot got kicked, banned or left
+  if (newState.id === client.user.id && newState.channelId === null) {
+    leaveGuild(guildId);
+    return;
   }
 
-  //if the bot is alone in the channel, leave
-  if (oldState.channel && oldState.channel.members.size === 1) {
-    const connectionVoice = getVoiceConnection(oldState.guild.id);
-    if (connectionVoice) {
-      connectionVoice.destroy();
-    }
+  //if the bot is alone in its channel, leave
+  const botChannel = oldState.guild.members.me?.voice.channel;
+  if (
+    botChannel &&
+    oldState.channelId === botChannel.id &&
+    botChannel.members.filter((member) => !member.user.bot).size === 0
+  ) {
+    leaveGuild(guildId);
   }
 });
 
@@ -126,7 +142,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       .join(', ');
   }
 
-  const logString = `[${interaction.user.tag} executed ${interaction.commandName} ${optionQuery} in ${interaction.guild.name})]`;
+  const logString = `[${interaction.user.tag} executed ${interaction.commandName} ${optionQuery} in ${interaction.guild?.name}]`;
   writeToLogFile(logString);
 
   try {
@@ -136,28 +152,28 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.replied || interaction.deferred) {
       await interaction.followUp({
         content: 'There was an error while executing this command!',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     } else {
       await interaction.reply({
         content: 'There was an error while executing this command!',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
   }
 });
 
-//on bot crash, restart it
-client.on(Events.ClientError, async (error) => {
+//on bot crash, exit so that docker restarts it
+client.on(Events.Error, async (error) => {
   console.error(error);
 
   //write error to log
   const errorMsg = `[ERROR] ${error.message}`;
   writeErrorToLogFile(errorMsg);
 
-  client.destroy();
+  await client.destroy();
 
-  process.exit(0);
+  process.exit(1);
 });
 
 client.login(process.env.BOT_TOKEN);

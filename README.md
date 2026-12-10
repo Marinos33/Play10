@@ -30,7 +30,8 @@ GUILD_ID="your_server_id"
 
 or manually input the variables in the run command or the compose file (discouraged for security reasons).
 
-- You also need to add a file cookies.json at the root folder of the project. This file should store you cookies of your Youtube account so the bot is considered as a user and it allows it to stream audio. You may need to change it from time to time.
+- The bot uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) to read the audio from YouTube. The Docker image installs it and updates it at every start. For a manual deployment, install it yourself and keep it up to date (`yt-dlp -U`): when YouTube changes something, updating yt-dlp is usually all it takes to fix the bot. If yt-dlp is not in your PATH, set `YTDLP_PATH="/path/to/yt-dlp"` in the ".env" file.
+- Optional: if YouTube blocks the bot ("Sign in to confirm you're not a bot"), add a file cookies.txt at the root folder of the project with the cookies of a YouTube account, in the Netscape format (see [how to export them](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies)). You may need to change it from time to time. The old cookies.json file is no longer used.
 
 Notes:
 
@@ -47,6 +48,7 @@ Use the "docker-compose.yml" to deploy the container. This will, by default:
 - expose port 3000 both externally and internally (3000:3000)
 - seek the environment variable in the ".env" file
 - create a volume to store the commands logs (content can be found by default at "/var/lib/docker/volumes/play10_logs/\_data")
+- (optional) mount the cookies.txt file, uncomment the line in the compose file to do it
   If you deploy the container using an external too (such as Portainer stack, etc), make sure to upload the ".env" file to the stack
 
 #### Docker deployment by building locally
@@ -54,9 +56,11 @@ Use the "docker-compose.yml" to deploy the container. This will, by default:
 1: copy the project folder to "/usr/src/app/Play10" (or any other folder of your choice)
 2: `cd "/usr/src/app/Play10"`
 3: `docker build -t unlimitedrulebook/play10:latest ./`
-4: run the container via the compose file provided: `docker-compose -f docker-compose.yml up`
+4: run the container via the compose file provided: `docker compose -f docker-compose.yml up`
 
 ### Manual deployment
+
+Requirements: Node.js 22.12 or newer, [FFmpeg](https://ffmpeg.org/) and [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation).
 
 1: Clone this repository.
 2: go inside the folder "Play10" and run `npm install`

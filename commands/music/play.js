@@ -1,9 +1,7 @@
-const { SlashCommandBuilder } = require('@discordjs/builders');
-const { createAudioResource } = require('@discordjs/voice');
-const ytdl = require('@distube/ytdl-core');
+const { SlashCommandBuilder } = require('discord.js');
 const { PlayerFactory } = require('../../resources/playerFactory');
-const { writeToLogFile, writeErrorToLogFile } = require('../utils/logger');
-const fs = require('node:fs');
+const { isYoutubeUrl, getInfo } = require('../../resources/youtube');
+const { writeErrorToLogFile } = require('../utils/logger');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -16,72 +14,45 @@ module.exports = {
         .setRequired(true),
     ),
   async execute(interaction) {
-    const botMember = interaction.guild.members.cache.get(
-      interaction.client.user.id,
-    );
-    const botVoiceChannel = botMember.voice.channel;
+    const botVoiceChannel = interaction.guild.members.me?.voice.channel;
     const userVoiceChannel = interaction.member.voice.channel;
 
-    //check if the bot is in a voice channel
-    if (!botVoiceChannel || botVoiceChannel !== userVoiceChannel) {
+    //check if the bot is in the same voice channel as the user
+    if (!botVoiceChannel || botVoiceChannel.id !== userVoiceChannel?.id) {
       return await interaction.reply(
-        'The bot is not in a voice channel. Please use the /join command to make the bot join the channel.',
+        'The bot is not in your voice channel. Please use the /join command to make the bot join the channel.',
       );
     }
 
     //get url from given parameter
-    const url = interaction.options.getString('url');
+    const url = interaction.options.getString('url').trim();
 
-    if (!ytdl.validateURL(url)) {
+    if (!isYoutubeUrl(url)) {
       return await interaction.reply(
         'Invalid YouTube URL provided. Please provide a valid YouTube URL.',
       );
     }
 
+    //fetching the video info can take a few seconds, more than the 3 seconds Discord waits for a reply
+    await interaction.deferReply();
+
     try {
-      const youtubeCookies = JSON.parse(fs.readFileSync('cookies.json'));
-
-      const agent = ytdl.createAgent(youtubeCookies);
-
-      //get audio stream from url
-      const stream = ytdl(url, {
-        filter: 'audioonly',
-        quality: 'highestaudio',
-        agent: agent,
-        highWaterMark: 1 << 25, // Adjust the buffer size
-        requestOptions: {
-          headers: {
-            'User-Agent': 'Mozilla/5.0', // Spoof a browser user agent
-          },
-        },
-      });
-
-      const info = await ytdl.getBasicInfo(url, { agent });
-
-      const title = `${info.videoDetails.title} from ${info.videoDetails.author.name}`;
-
-      //create resources and player
-      const resource = createAudioResource(stream);
-
-      const song = { resource, title };
+      const info = await getInfo(url);
+      const title = `${info.title} from ${info.author}`;
 
       const playerInstance = PlayerFactory.getPlayer(interaction.guildId);
+      const queued = playerInstance.play({ url, title });
 
-      //if the player is already playing, add the resource to the queue
-      if (playerInstance.isPlaying()) {
-        playerInstance.queue.push(song);
-        return await interaction.reply('Added the song to the queue');
+      if (queued) {
+        return await interaction.editReply(
+          'Added the song to the queue: \n' + title,
+        );
       }
-
-      playerInstance.play(song);
-
-      return await interaction.reply('Now Playing the song : \n' + title);
+      return await interaction.editReply('Now Playing the song : \n' + title);
     } catch (e) {
-      console.log(e);
-
+      console.error(e);
       writeErrorToLogFile(e.stack);
-
-      return await interaction.reply('Something went wrong');
+      return await interaction.editReply('Something went wrong');
     }
   },
 };
