@@ -1,4 +1,3 @@
-version: "3.9"
 services:
   play10:
     image: unlimitedrulebook/play10:latest
@@ -9,7 +8,9 @@ services:
       - CLIENT_ID=${CLIENT_ID}
       - GUILD_ID=${GUILD_ID}
     volumes:
-      - logs:/logs
+      - logs:/usr/src/app/logs
+      # optional: cookies of a YouTube account (Netscape format), create the file before uncommenting
+      # - ./cookies.txt:/usr/src/app/cookies.txt:ro
 
 volumes:
   logs:

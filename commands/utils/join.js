@@ -1,6 +1,6 @@
-const { SlashCommandBuilder } = require('@discordjs/builders');
+const { SlashCommandBuilder } = require('discord.js');
 const { joinVoiceChannel } = require('@discordjs/voice');
-const { PlayerFactory } = require("../../resources/playerFactory");
+const { PlayerFactory } = require('../../resources/playerFactory');
 
 module.exports = {
 	data: new SlashCommandBuilder()

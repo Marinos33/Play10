@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { PlayerFactory } = require('../../resources/playerFactory');
+const { writeErrorToLogFile } = require('../utils/logger');
 
 module.exports = {
   data: new SlashCommandBuilder()

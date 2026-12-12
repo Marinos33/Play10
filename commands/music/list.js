@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require('discord.js');
 const { PlayerFactory } = require('../../resources/playerFactory');
+const { writeErrorToLogFile } = require('../utils/logger');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -20,7 +21,7 @@ module.exports = {
       const titles = queue.map((song) => song.title);
 
       //format the titles into a string with newlines between each title
-      const titleString = titles.reduce((acc, title) => acc + '\n' + title);
+      const titleString = titles.map((title, i) => `${i + 1}. ${title}`).join('\n');
 
       return await interaction.reply('Playlist: \n' + titleString);
     } catch (e) {
